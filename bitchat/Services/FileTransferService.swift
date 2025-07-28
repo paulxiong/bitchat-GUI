@@ -14,7 +14,7 @@ class FileTransferService: ObservableObject {
     static let shared = FileTransferService()
     
     // MARK: - Configuration
-    private let maxChunkSize: UInt32 = 1024 * 64  // 64KB chunks for BLE
+    private let maxChunkSize: UInt32 = 256  // 256 bytes chunks (very small for testing)
     private let transferTimeout: TimeInterval = 300  // 5 minutes
     private let chunkTimeout: TimeInterval = 30     // 30 seconds per chunk
     private let maxRetries = 3
@@ -82,6 +82,14 @@ class FileTransferService: ObservableObject {
     // MARK: - Internal File Preparation
     
     private func prepareAndSendFile(_ fileURL: URL, to peerID: String?, withMessage message: String) {
+        // Handle security-scoped URL
+        let success = fileURL.startAccessingSecurityScopedResource()
+        defer {
+            if success {
+                fileURL.stopAccessingSecurityScopedResource()
+            }
+        }
+        
         guard let fileData = try? Data(contentsOf: fileURL) else {
             print("❌ [FILE] Failed to read file: \(fileURL)")
             return
@@ -150,27 +158,45 @@ class FileTransferService: ObservableObject {
     }
     
     private func sendChunk(_ chunk: FileChunk) {
-        guard let data = try? JSONEncoder().encode(chunk) else {
-            print("❌ [FILE] Failed to encode chunk")
-            return
+        // Run on background queue to avoid blocking main queue
+        transferQueue.async { [weak self] in
+            guard let self = self else { return }
+            
+            guard let data = try? JSONEncoder().encode(chunk) else {
+                print("❌ [FILE] Failed to encode chunk")
+                return
+            }
+            
+            print("📁 [FILE] Chunk \(chunk.chunkIndex) payload size: \(data.count) bytes")
+            
+            if data.count > 65535 {
+                print("❌ [FILE] Chunk payload too large: \(data.count) bytes (max 65535)")
+                return
+            }
+            
+            let packet = BitchatPacket(
+                type: MessageType.fileTransferData.rawValue,
+                ttl: 3, // Limited TTL for file transfers
+                senderID: self.bluetoothService?.myPeerID ?? "unknown",
+                payload: data
+            )
+            
+            print("🔵 [FILE] Sending chunk \(chunk.chunkIndex) for file \(chunk.fileID)")
+            print("📁 [FILE] Broadcasting packet type \(packet.type) (0x\(String(packet.type, radix: 16)))")
+            print("📁 [FILE] About to call broadcastPacket for chunk \(chunk.chunkIndex)")
+            self.bluetoothService?.broadcastPacket(packet)
+            
+            // Set up retry timer for this chunk on main queue
+            DispatchQueue.main.async {
+                self.setupChunkRetryTimer(fileID: chunk.fileID, chunkIndex: chunk.chunkIndex)
+            }
         }
-        
-        let packet = BitchatPacket(
-            type: MessageType.fileTransferData.rawValue,
-            ttl: 3, // Limited TTL for file transfers
-            senderID: bluetoothService?.myPeerID ?? "unknown",
-            payload: data
-        )
-        
-        bluetoothService?.broadcastPacket(packet)
-        
-        // Set up retry timer for this chunk
-        setupChunkRetryTimer(fileID: chunk.fileID, chunkIndex: chunk.chunkIndex)
     }
     
     // MARK: - Chunk Reception
     
     func handleFileChunk(_ chunk: FileChunk, from peerID: String) {
+        print("📁 [FILE] FileTransferService received chunk \(chunk.chunkIndex) from \(peerID)")
         transferQueue.async { [weak self] in
             self?.processReceivedChunk(chunk, from: peerID)
         }
@@ -178,6 +204,7 @@ class FileTransferService: ObservableObject {
     
     private func processReceivedChunk(_ chunk: FileChunk, from peerID: String) {
         let fileID = chunk.fileID
+        print("📁 [FILE] Processing chunk \(chunk.chunkIndex) for file \(fileID)")
         
         // Get or create session
         var session = activeTransfers[fileID]
@@ -187,8 +214,15 @@ class FileTransferService: ObservableObject {
             return
         }
         
+        print("📁 [FILE] Found session for file \(fileID), adding chunk \(chunk.chunkIndex)")
+        
         // Add chunk to received set
         session?.receivedChunks.insert(chunk.chunkIndex)
+        
+        // Debug progress
+        if let session = session {
+            print("📊 [FILE] Progress: \(session.receivedChunks.count)/\(session.metadata.totalChunks) chunks received")
+        }
         session?.lastActivity = Date()
         session?.status = .inProgress
         
@@ -203,6 +237,7 @@ class FileTransferService: ObservableObject {
         
         // Check if transfer is complete
         if let session = session, session.isComplete {
+            print("🎉 [FILE] Transfer complete! Received \(session.receivedChunks.count)/\(session.metadata.totalChunks) chunks")
             completeTransfer(fileID: fileID, session: session)
         }
     }
@@ -210,6 +245,7 @@ class FileTransferService: ObservableObject {
     // MARK: - Transfer Completion
     
     private func completeTransfer(fileID: String, session: FileTransferSession) {
+        print("🎉 [FILE] Starting file completion for \(fileID)")
         var updatedSession = session
         updatedSession.status = .completed
         updatedSession.progress = 1.0
@@ -366,6 +402,13 @@ class FileTransferService: ObservableObject {
     // MARK: - Network Messages
     
     private func sendFileTransferStart(metadata: FileMetadata, message: String) {
+        print("🔵 [FILE] Starting file transfer: \(metadata.fileName) (\(metadata.fileSize) bytes)")
+        
+        if bluetoothService == nil {
+            print("❌ [FILE] Bluetooth service is nil!")
+            return
+        }
+        
         let startMessage = BitchatMessage(
             sender: metadata.senderID,
             content: message.isEmpty ? "Sending file: \(metadata.fileName)" : message,
@@ -382,7 +425,10 @@ class FileTransferService: ObservableObject {
                 payload: data
             )
             
+            print("🔵 [FILE] Broadcasting file transfer start packet")
             bluetoothService?.broadcastPacket(packet)
+        } else {
+            print("❌ [FILE] Failed to encode file transfer start message")
         }
     }
     

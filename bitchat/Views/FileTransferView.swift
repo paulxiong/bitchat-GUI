@@ -161,7 +161,7 @@ struct FileTransferView: View {
                     showingAlert = true
                 }
             }
-            .alert("Error", isPresented: $showingAlert) {
+            .alert(alertMessage.contains("Error") || alertMessage.contains("Failed") ? "Error" : "Success", isPresented: $showingAlert) {
                 Button("OK") { }
             } message: {
                 Text(alertMessage)
@@ -171,6 +171,14 @@ struct FileTransferView: View {
     
     private func sendFile() {
         guard let fileURL = selectedFileURL else { return }
+        
+        // Handle security-scoped URL
+        let success = fileURL.startAccessingSecurityScopedResource()
+        defer {
+            if success {
+                fileURL.stopAccessingSecurityScopedResource()
+            }
+        }
         
         fileTransferService.sendFile(fileURL, withMessage: transferMessage)
         
