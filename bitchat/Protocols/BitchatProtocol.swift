@@ -77,6 +77,16 @@ enum MessageType: UInt8 {
     case deliveryAck = 0x0A  // Acknowledge message received
     case deliveryStatusRequest = 0x0B  // Request delivery status update
     case readReceipt = 0x0C  // Message has been read/viewed
+    
+    // File Transfer Protocol (0x10-0x1F)
+    case fileTransferStart = 0x10    // File transfer initiation with metadata
+    case fileTransferData = 0x11     // File data chunks
+    case fileTransferAck = 0x12      // Acknowledgment for chunks
+    case fileTransferResume = 0x13   // Resume request with missing chunks
+    case fileTransferComplete = 0x14 // Transfer completion
+    case fileTransferCancel = 0x15   // Cancel transfer
+    case fileTransferProgress = 0x16 // Progress update
+    case fileTransferError = 0x17    // Error during transfer
 }
 
 // Special recipient ID for broadcast messages
@@ -225,7 +235,11 @@ struct BitchatMessage: Codable, Equatable {
     let isEncrypted: Bool  // Flag to indicate if content is encrypted
     var deliveryStatus: DeliveryStatus? // Delivery tracking
     
-    init(id: String? = nil, sender: String, content: String, timestamp: Date, isRelay: Bool, originalSender: String? = nil, isPrivate: Bool = false, recipientNickname: String? = nil, senderPeerID: String? = nil, mentions: [String]? = nil, channel: String? = nil, encryptedContent: Data? = nil, isEncrypted: Bool = false, deliveryStatus: DeliveryStatus? = nil) {
+    // File transfer support
+    let fileData: Data?           // File data (for received files)
+    let fileMetadata: FileMetadata? // File metadata
+    
+    init(id: String? = nil, sender: String, content: String, timestamp: Date, isRelay: Bool, originalSender: String? = nil, isPrivate: Bool = false, recipientNickname: String? = nil, senderPeerID: String? = nil, mentions: [String]? = nil, channel: String? = nil, encryptedContent: Data? = nil, isEncrypted: Bool = false, deliveryStatus: DeliveryStatus? = nil, fileData: Data? = nil, fileMetadata: FileMetadata? = nil) {
         self.id = id ?? UUID().uuidString
         self.sender = sender
         self.content = content
@@ -240,6 +254,144 @@ struct BitchatMessage: Codable, Equatable {
         self.encryptedContent = encryptedContent
         self.isEncrypted = isEncrypted
         self.deliveryStatus = deliveryStatus ?? (isPrivate ? .sending : nil)
+        self.fileData = fileData
+        self.fileMetadata = fileMetadata
+    }
+}
+
+// File Transfer Protocol Structures
+
+struct FileMetadata: Codable, Equatable {
+    let fileID: String           // Unique file identifier (UUID)
+    let fileName: String         // Original filename
+    let fileSize: UInt64        // Total file size in bytes
+    let chunkSize: UInt32       // Size of each chunk in bytes
+    let totalChunks: UInt32     // Total number of chunks
+    let checksum: Data          // SHA256 file checksum for integrity
+    let fileType: String        // MIME type or file extension
+    let timestamp: Date         // When transfer started
+    let senderID: String        // Who's sending the file
+    let recipientID: String?    // Who's receiving (nil for broadcast)
+    let isResumable: Bool       // Whether transfer can be resumed
+    
+    init(fileID: String, fileName: String, fileSize: UInt64, chunkSize: UInt32, totalChunks: UInt32, checksum: Data, fileType: String, senderID: String, recipientID: String? = nil, isResumable: Bool = true) {
+        self.fileID = fileID
+        self.fileName = fileName
+        self.fileSize = fileSize
+        self.chunkSize = chunkSize
+        self.totalChunks = totalChunks
+        self.checksum = checksum
+        self.fileType = fileType
+        self.timestamp = Date()
+        self.senderID = senderID
+        self.recipientID = recipientID
+        self.isResumable = isResumable
+    }
+}
+
+struct FileTransferSession: Codable, Equatable {
+    let metadata: FileMetadata
+    var receivedChunks: Set<UInt32>  // Which chunks we have received
+    var lastActivity: Date           // For timeout handling
+    var status: TransferStatus       // Current transfer status
+    var progress: Double             // 0.0 to 1.0
+    var errorMessage: String?        // Error message if failed
+    
+    init(metadata: FileMetadata) {
+        self.metadata = metadata
+        self.receivedChunks = []
+        self.lastActivity = Date()
+        self.status = .waiting
+        self.progress = 0.0
+        self.errorMessage = nil
+    }
+    
+    var isComplete: Bool {
+        return receivedChunks.count == metadata.totalChunks
+    }
+    
+    var progressPercentage: Double {
+        return Double(receivedChunks.count) / Double(metadata.totalChunks)
+    }
+}
+
+enum TransferStatus: String, Codable, CaseIterable {
+    case waiting = "waiting"           // Waiting to start
+    case inProgress = "in_progress"    // Transfer in progress
+    case paused = "paused"             // Transfer paused
+    case completed = "completed"       // Transfer completed successfully
+    case failed = "failed"             // Transfer failed
+    case cancelled = "cancelled"       // Transfer cancelled by user
+    case timeout = "timeout"           // Transfer timed out
+    
+    var displayText: String {
+        switch self {
+        case .waiting: return "Waiting..."
+        case .inProgress: return "Transferring..."
+        case .paused: return "Paused"
+        case .completed: return "Completed"
+        case .failed: return "Failed"
+        case .cancelled: return "Cancelled"
+        case .timeout: return "Timed out"
+        }
+    }
+}
+
+struct FileChunk: Codable, Equatable {
+    let fileID: String
+    let chunkIndex: UInt32
+    let data: Data
+    let isLastChunk: Bool
+    
+    init(fileID: String, chunkIndex: UInt32, data: Data, isLastChunk: Bool = false) {
+        self.fileID = fileID
+        self.chunkIndex = chunkIndex
+        self.data = data
+        self.isLastChunk = isLastChunk
+    }
+}
+
+struct FileTransferAck: Codable, Equatable {
+    let fileID: String
+    let chunkIndex: UInt32
+    let success: Bool
+    let errorMessage: String?
+    
+    init(fileID: String, chunkIndex: UInt32, success: Bool, errorMessage: String? = nil) {
+        self.fileID = fileID
+        self.chunkIndex = chunkIndex
+        self.success = success
+        self.errorMessage = errorMessage
+    }
+}
+
+struct FileTransferResume: Codable, Equatable {
+    let fileID: String
+    let missingChunks: [UInt32]  // Chunks that need to be resent
+    let lastReceivedChunk: UInt32? // Last successfully received chunk
+    
+    init(fileID: String, missingChunks: [UInt32], lastReceivedChunk: UInt32? = nil) {
+        self.fileID = fileID
+        self.missingChunks = missingChunks
+        self.lastReceivedChunk = lastReceivedChunk
+    }
+}
+
+struct FileTransferProgress: Codable, Equatable {
+    let fileID: String
+    let progress: Double  // 0.0 to 1.0
+    let bytesTransferred: UInt64
+    let totalBytes: UInt64
+    let chunksReceived: UInt32
+    let totalChunks: UInt32
+    
+    init(fileID: String, progress: Double, bytesTransferred: UInt64, totalBytes: UInt64, chunksReceived: UInt32, totalChunks: UInt32) {
+        self.fileID = fileID
+        self.progress = progress
+        self.bytesTransferred = bytesTransferred
+        self.totalBytes = totalBytes
+        self.chunksReceived = chunksReceived
+        self.totalChunks = totalChunks
     }
 }
 
@@ -260,6 +412,18 @@ protocol BitchatDelegate: AnyObject {
     func didReceiveDeliveryAck(_ ack: DeliveryAck)
     func didReceiveReadReceipt(_ receipt: ReadReceipt)
     func didUpdateMessageDeliveryStatus(_ messageID: String, status: DeliveryStatus)
+    
+    // File Transfer Protocol callbacks
+    func didReceiveFileTransferStart(_ metadata: FileMetadata, from peerID: String)
+    func didReceiveFileChunk(_ chunk: FileChunk, from peerID: String)
+    func didReceiveFileTransferComplete(_ fileID: String, from peerID: String)
+    func didReceiveFileTransferCancel(_ fileID: String, from peerID: String)
+    func didReceiveFileTransferError(_ fileID: String, error: String, from peerID: String)
+    func didUpdateFileTransferProgress(_ progress: FileTransferProgress, from peerID: String)
+    
+    // File transfer management
+    func shouldAcceptFileTransfer(_ metadata: FileMetadata, from peerID: String) -> Bool
+    func getFileStoragePath(for fileID: String, fileName: String) -> URL?
 }
 
 // Provide default implementation to make it effectively optional
@@ -295,5 +459,43 @@ extension BitchatDelegate {
     
     func didUpdateMessageDeliveryStatus(_ messageID: String, status: DeliveryStatus) {
         // Default empty implementation
+    }
+    
+    // File Transfer Protocol default implementations
+    func didReceiveFileTransferStart(_ metadata: FileMetadata, from peerID: String) {
+        // Default empty implementation
+    }
+    
+    func didReceiveFileChunk(_ chunk: FileChunk, from peerID: String) {
+        // Default empty implementation
+    }
+    
+    func didReceiveFileTransferComplete(_ fileID: String, from peerID: String) {
+        // Default empty implementation
+    }
+    
+    func didReceiveFileTransferCancel(_ fileID: String, from peerID: String) {
+        // Default empty implementation
+    }
+    
+    func didReceiveFileTransferError(_ fileID: String, error: String, from peerID: String) {
+        // Default empty implementation
+    }
+    
+    func didUpdateFileTransferProgress(_ progress: FileTransferProgress, from peerID: String) {
+        // Default empty implementation
+    }
+    
+    func shouldAcceptFileTransfer(_ metadata: FileMetadata, from peerID: String) -> Bool {
+        // Default implementation: accept all file transfers
+        return true
+    }
+    
+    func getFileStoragePath(for fileID: String, fileName: String) -> URL? {
+        // Default implementation: store in Documents directory
+        guard let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        return documentsPath.appendingPathComponent(fileName)
     }
 }

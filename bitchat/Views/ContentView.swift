@@ -27,6 +27,7 @@ struct ContentView: View {
     @State private var showCommandSuggestions = false
     @State private var commandSuggestions: [String] = []
     @State private var showLeaveChannelAlert = false
+    @State private var showFileTransfer = false
     
     private var backgroundColor: Color {
         colorScheme == .dark ? Color.black : Color.white
@@ -119,6 +120,9 @@ struct ContentView: View {
         #endif
         .sheet(isPresented: $showAppInfo) {
             AppInfoView()
+        }
+        .sheet(isPresented: $showFileTransfer) {
+            FileTransferView()
         }
         .alert("Set Channel Password", isPresented: $showPasswordInput) {
             SecureField("Password", text: $passwordInput)
@@ -1062,6 +1066,42 @@ struct ContentView: View {
                         }
                     }
                 }
+                .padding(.vertical, 8)
+            }
+            
+            // File Transfer Section
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 4) {
+                    Image(systemName: "doc.badge.plus")
+                        .font(.system(size: 10))
+                        .accessibilityHidden(true)
+                    Text("FILE TRANSFER")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                }
+                .foregroundColor(secondaryTextColor)
+                .padding(.horizontal, 12)
+                
+                Button(action: {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                        showSidebar = false
+                        sidebarDragOffset = 0
+                    }
+                    showFileTransfer = true
+                }) {
+                    HStack {
+                        Image(systemName: "doc.badge.plus")
+                            .font(.system(size: 12))
+                            .foregroundColor(textColor)
+                        
+                        Text("Send Files")
+                            .font(.system(size: 14, design: .monospaced))
+                            .foregroundColor(textColor)
+                        
+                        Spacer()
+                    }
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal)
                 .padding(.vertical, 8)
             }
             

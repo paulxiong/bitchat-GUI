@@ -263,6 +263,10 @@ class BluetoothMeshService: NSObject {
         
         super.init()
         
+        // Initialize FileTransferService
+        FileTransferService.shared.bluetoothService = self
+        FileTransferService.shared.delegate = self.delegate
+        
         centralManager = CBCentralManager(delegate: self, queue: nil)
         peripheralManager = CBPeripheralManager(delegate: self, queue: nil)
         
@@ -2072,6 +2076,31 @@ class BluetoothMeshService: NSObject {
                 self.broadcastPacket(relayPacket)
             }
             
+        // File Transfer Protocol handling
+        case .fileTransferStart:
+            handleFileTransferStart(packet, from: peerID)
+            
+        case .fileTransferData:
+            handleFileTransferData(packet, from: peerID)
+            
+        case .fileTransferAck:
+            handleFileTransferAck(packet, from: peerID)
+            
+        case .fileTransferResume:
+            handleFileTransferResume(packet, from: peerID)
+            
+        case .fileTransferComplete:
+            handleFileTransferComplete(packet, from: peerID)
+            
+        case .fileTransferCancel:
+            handleFileTransferCancel(packet, from: peerID)
+            
+        case .fileTransferProgress:
+            handleFileTransferProgress(packet, from: peerID)
+            
+        case .fileTransferError:
+            handleFileTransferError(packet, from: peerID)
+            
         default:
             break
         }
@@ -2234,6 +2263,190 @@ class BluetoothMeshService: NSObject {
                 incomingFragments.removeValue(forKey: fragID)
                 fragmentMetadata.removeValue(forKey: fragID)
             }
+        }
+    }
+    
+    private func updatePeerLastSeen(_ peerID: String) {
+        peerLastSeenTimestamps[peerID] = Date()
+    }
+    
+    // MARK: - File Transfer Protocol Handling
+    
+    private func handleFileTransferStart(_ packet: BitchatPacket, from peerID: String) {
+        print("📁 [FILE] Received file transfer start from \(peerID)")
+        
+        do {
+            let decryptedData = try encryptionService.decrypt(packet.payload, from: peerID)
+            if let message = try? JSONDecoder().decode(BitchatMessage.self, from: decryptedData),
+               let metadata = message.fileMetadata {
+                
+                // Check if we should accept this file transfer
+                if delegate?.shouldAcceptFileTransfer(metadata, from: peerID) == true {
+                    // Create transfer session
+                    let session = FileTransferSession(metadata: metadata)
+                    FileTransferService.shared.activeTransfers[metadata.fileID] = session
+                    
+                    // Notify delegate
+                    DispatchQueue.main.async {
+                        self.delegate?.didReceiveFileTransferStart(metadata, from: peerID)
+                    }
+                    
+                    print("📁 [FILE] Accepted file transfer: \(metadata.fileName) (\(metadata.fileSize) bytes)")
+                } else {
+                    print("📁 [FILE] Rejected file transfer: \(metadata.fileName)")
+                }
+            }
+        } catch {
+            print("❌ [FILE] Failed to decrypt file transfer start: \(error)")
+        }
+        
+        // Relay if TTL > 0
+        if packet.ttl > 0 {
+            var relayPacket = packet
+            relayPacket.ttl -= 1
+            broadcastPacket(relayPacket)
+        }
+    }
+    
+    private func handleFileTransferData(_ packet: BitchatPacket, from peerID: String) {
+        do {
+            let decryptedData = try encryptionService.decrypt(packet.payload, from: peerID)
+            if let chunk = try? JSONDecoder().decode(FileChunk.self, from: decryptedData) {
+                FileTransferService.shared.handleFileChunk(chunk, from: peerID)
+            }
+        } catch {
+            print("❌ [FILE] Failed to decrypt file chunk: \(error)")
+        }
+        
+        // Relay if TTL > 0
+        if packet.ttl > 0 {
+            var relayPacket = packet
+            relayPacket.ttl -= 1
+            broadcastPacket(relayPacket)
+        }
+    }
+    
+    private func handleFileTransferAck(_ packet: BitchatPacket, from peerID: String) {
+        do {
+            let decryptedData = try encryptionService.decrypt(packet.payload, from: peerID)
+            if let ack = try? JSONDecoder().decode(FileTransferAck.self, from: decryptedData) {
+                // Handle acknowledgment
+                print("📁 [FILE] Received ACK for chunk \(ack.chunkIndex) of file \(ack.fileID)")
+            }
+        } catch {
+            print("❌ [FILE] Failed to decrypt file transfer ACK: \(error)")
+        }
+        
+        // Relay if TTL > 0
+        if packet.ttl > 0 {
+            var relayPacket = packet
+            relayPacket.ttl -= 1
+            broadcastPacket(relayPacket)
+        }
+    }
+    
+    private func handleFileTransferResume(_ packet: BitchatPacket, from peerID: String) {
+        do {
+            let decryptedData = try encryptionService.decrypt(packet.payload, from: peerID)
+            if let resume = try? JSONDecoder().decode(FileTransferResume.self, from: decryptedData) {
+                print("📁 [FILE] Received resume request for file \(resume.fileID)")
+                // Handle resume request - resend missing chunks
+            }
+        } catch {
+            print("❌ [FILE] Failed to decrypt file transfer resume: \(error)")
+        }
+        
+        // Relay if TTL > 0
+        if packet.ttl > 0 {
+            var relayPacket = packet
+            relayPacket.ttl -= 1
+            broadcastPacket(relayPacket)
+        }
+    }
+    
+    private func handleFileTransferComplete(_ packet: BitchatPacket, from peerID: String) {
+        do {
+            let decryptedData = try encryptionService.decrypt(packet.payload, from: peerID)
+            if let message = try? JSONDecoder().decode(BitchatMessage.self, from: decryptedData) {
+                print("📁 [FILE] File transfer completed from \(peerID)")
+                
+                DispatchQueue.main.async {
+                    self.delegate?.didReceiveFileTransferComplete(message.id, from: peerID)
+                }
+            }
+        } catch {
+            print("❌ [FILE] Failed to decrypt file transfer complete: \(error)")
+        }
+        
+        // Relay if TTL > 0
+        if packet.ttl > 0 {
+            var relayPacket = packet
+            relayPacket.ttl -= 1
+            broadcastPacket(relayPacket)
+        }
+    }
+    
+    private func handleFileTransferCancel(_ packet: BitchatPacket, from peerID: String) {
+        do {
+            let decryptedData = try encryptionService.decrypt(packet.payload, from: peerID)
+            if let message = try? JSONDecoder().decode(BitchatMessage.self, from: decryptedData) {
+                print("📁 [FILE] File transfer cancelled by \(peerID)")
+                
+                DispatchQueue.main.async {
+                    self.delegate?.didReceiveFileTransferCancel(message.id, from: peerID)
+                }
+            }
+        } catch {
+            print("❌ [FILE] Failed to decrypt file transfer cancel: \(error)")
+        }
+        
+        // Relay if TTL > 0
+        if packet.ttl > 0 {
+            var relayPacket = packet
+            relayPacket.ttl -= 1
+            broadcastPacket(relayPacket)
+        }
+    }
+    
+    private func handleFileTransferProgress(_ packet: BitchatPacket, from peerID: String) {
+        do {
+            let decryptedData = try encryptionService.decrypt(packet.payload, from: peerID)
+            if let progress = try? JSONDecoder().decode(FileTransferProgress.self, from: decryptedData) {
+                DispatchQueue.main.async {
+                    self.delegate?.didUpdateFileTransferProgress(progress, from: peerID)
+                }
+            }
+        } catch {
+            print("❌ [FILE] Failed to decrypt file transfer progress: \(error)")
+        }
+        
+        // Relay if TTL > 0
+        if packet.ttl > 0 {
+            var relayPacket = packet
+            relayPacket.ttl -= 1
+            broadcastPacket(relayPacket)
+        }
+    }
+    
+    private func handleFileTransferError(_ packet: BitchatPacket, from peerID: String) {
+        do {
+            let decryptedData = try encryptionService.decrypt(packet.payload, from: peerID)
+            if let message = try? JSONDecoder().decode(BitchatMessage.self, from: decryptedData) {
+                print("❌ [FILE] File transfer error from \(peerID): \(message.content)")
+                
+                DispatchQueue.main.async {
+                    self.delegate?.didReceiveFileTransferError(message.id, error: message.content, from: peerID)
+                }
+            }
+        } catch {
+            print("❌ [FILE] Failed to decrypt file transfer error: \(error)")
+        }
+        
+        // Relay if TTL > 0
+        if packet.ttl > 0 {
+            var relayPacket = packet
+            relayPacket.ttl -= 1
+            broadcastPacket(relayPacket)
         }
     }
 }
@@ -2924,10 +3137,5 @@ extension BluetoothMeshService: CBPeripheralManagerDelegate {
         
         // Prefix with dummy marker (will be encrypted)
         return coverTrafficPrefix + (templates.randomElement() ?? "ok")
-    }
-    
-    
-    private func updatePeerLastSeen(_ peerID: String) {
-        peerLastSeenTimestamps[peerID] = Date()
     }
 }
