@@ -3169,6 +3169,10 @@ extension ChatViewModel: BitchatDelegate {
             return
         }
         
+        // Verify the file actually exists
+        let fileExists = FileManager.default.fileExists(atPath: photoURL.path)
+        print("📸 [PHOTO] File exists at save path: \(fileExists)")
+        
         // Add a photo message to the chat
         let message = BitchatMessage(
             id: UUID().uuidString,
@@ -3196,6 +3200,12 @@ extension ChatViewModel: BitchatDelegate {
         DispatchQueue.main.async {
             self.messages.append(message)
             print("📸 [PHOTO] Added photo message to chat. Total messages: \(self.messages.count)")
+            
+            // Debug: Print all messages to see what's in the array
+            print("📸 [PHOTO] All messages in array:")
+            for (index, msg) in self.messages.enumerated() {
+                print("📸 [PHOTO] Message \(index): ID=\(msg.id), isPhotoMessage=\(msg.isPhotoMessage), photoURL=\(msg.photoURL ?? "nil"), content=\(msg.content)")
+            }
         }
     }
     

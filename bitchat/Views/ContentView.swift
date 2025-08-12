@@ -437,7 +437,7 @@ struct ContentView: View {
                     ForEach(messages, id: \.id) { message in
                         VStack(alignment: .leading, spacing: 4) {
                             // Check if current user is mentioned
-                            let _ = message.mentions?.contains(viewModel.nickname) ?? false
+                            let isMentioned = message.mentions?.contains(viewModel.nickname) ?? false
                             
                             if message.sender == "system" {
                                 // System messages
@@ -446,24 +446,17 @@ struct ContentView: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             } else {
-                                // Regular messages with natural text wrapping
-                                VStack(alignment: .leading, spacing: 8) {
-                                    HStack(alignment: .top, spacing: 0) {
-                                        // Single text view for natural wrapping
-                                        Text(viewModel.formatMessageAsText(message, colorScheme: colorScheme))
-                                            .textSelection(.enabled)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                        
-                                        // Delivery status indicator for private messages
-                                        if message.isPrivate && message.sender == viewModel.nickname,
-                                           let status = message.deliveryStatus {
-                                            DeliveryStatusView(status: status, colorScheme: colorScheme)
-                                                .padding(.leading, 4)
-                                        }
-                                    }
-                                    
-                                    // Check for links and show preview
+                                // Regular messages - use MessageContentView to handle photos
+                                MessageContentView(
+                                    message: message,
+                                    viewModel: viewModel,
+                                    colorScheme: colorScheme,
+                                    isMentioned: isMentioned
+                                )
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                
+                                // Check for links and show preview (only for non-photo messages)
+                                if !message.isPhotoMessage {
                                     if let markdownLink = message.content.extractMarkdownLink() {
                                         // Don't show link preview if the message is just the emoji
                                         let cleanContent = message.content.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -480,6 +473,13 @@ struct ContentView: View {
                                                 .padding(.top, 4)
                                         }
                                     }
+                                }
+                                
+                                // Delivery status indicator for private messages
+                                if message.isPrivate && message.sender == viewModel.nickname,
+                                   let status = message.deliveryStatus {
+                                    DeliveryStatusView(status: status, colorScheme: colorScheme)
+                                        .padding(.leading, 4)
                                 }
                             }
                         }
@@ -1152,12 +1152,17 @@ struct MessageContentView: View {
             if message.isPhotoMessage {
                 let _ = print("📸 [PHOTO] MessageContentView: Creating PhotoMessageView for photoURL: \(message.photoURL ?? "nil")")
                 PhotoMessageView(photoURL: message.photoURL!)
+            } else {
+                let _ = print("📸 [PHOTO] MessageContentView: Message is NOT a photo message. isPhotoMessage: \(message.isPhotoMessage), photoURL: \(message.photoURL ?? "nil")")
             }
             
             // Show text content
             if !message.content.isEmpty {
                 TextContentView(content: message.content, isMentioned: isMentioned)
             }
+        }
+        .onAppear {
+            print("📸 [PHOTO] MessageContentView: Message appeared - ID: \(message.id), isPhotoMessage: \(message.isPhotoMessage), photoURL: \(message.photoURL ?? "nil")")
         }
     }
 }
@@ -1300,6 +1305,7 @@ struct PhotoMessageView: View {
             }
         }
         .onAppear {
+            print("📸 [PHOTO] PhotoMessageView: onAppear called for photoURL: \(photoURL)")
             loadImage()
         }
         .sheet(isPresented: $showingFullScreen) {
@@ -1324,10 +1330,20 @@ struct PhotoMessageView: View {
         let fullPhotoURL = photosDirectory.appendingPathComponent(photoURL)
         
         print("📸 [PHOTO] PhotoMessageView: Attempting to load photo from: \(fullPhotoURL)")
+        print("📸 [PHOTO] PhotoMessageView: Documents path: \(documentsPath)")
+        print("📸 [PHOTO] PhotoMessageView: Photos directory: \(photosDirectory)")
         
         // Check if file exists
         let fileExists = FileManager.default.fileExists(atPath: fullPhotoURL.path)
         print("📸 [PHOTO] PhotoMessageView: File exists at path: \(fileExists)")
+        
+        // List all files in Photos directory
+        do {
+            let files = try FileManager.default.contentsOfDirectory(at: photosDirectory, includingPropertiesForKeys: nil)
+            print("📸 [PHOTO] PhotoMessageView: Files in Photos directory: \(files.map { $0.lastPathComponent })")
+        } catch {
+            print("📸 [PHOTO] PhotoMessageView: Failed to list Photos directory: \(error)")
+        }
         
         DispatchQueue.global(qos: .userInitiated).async {
             do {
