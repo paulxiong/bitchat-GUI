@@ -250,7 +250,10 @@ struct BitchatMessage: Codable, Equatable {
     let fileData: Data?           // File data (for received files)
     let fileMetadata: FileMetadata? // File metadata
     
-    init(id: String? = nil, sender: String, content: String, timestamp: Date, isRelay: Bool, originalSender: String? = nil, isPrivate: Bool = false, recipientNickname: String? = nil, senderPeerID: String? = nil, mentions: [String]? = nil, channel: String? = nil, encryptedContent: Data? = nil, isEncrypted: Bool = false, deliveryStatus: DeliveryStatus? = nil, fileData: Data? = nil, fileMetadata: FileMetadata? = nil) {
+    // Photo support
+    let photoURL: String?         // Path to saved photo file
+    
+    init(id: String? = nil, sender: String, content: String, timestamp: Date, isRelay: Bool, originalSender: String? = nil, isPrivate: Bool = false, recipientNickname: String? = nil, senderPeerID: String? = nil, mentions: [String]? = nil, channel: String? = nil, encryptedContent: Data? = nil, isEncrypted: Bool = false, deliveryStatus: DeliveryStatus? = nil, fileData: Data? = nil, fileMetadata: FileMetadata? = nil, photoURL: String? = nil) {
         self.id = id ?? UUID().uuidString
         self.sender = sender
         self.content = content
@@ -267,6 +270,12 @@ struct BitchatMessage: Codable, Equatable {
         self.deliveryStatus = deliveryStatus ?? (isPrivate ? .sending : nil)
         self.fileData = fileData
         self.fileMetadata = fileMetadata
+        self.photoURL = photoURL
+    }
+    
+    // Computed property to check if this is a photo message
+    var isPhotoMessage: Bool {
+        return photoURL != nil
     }
 }
 

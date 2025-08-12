@@ -1147,55 +1147,56 @@ struct MessageContentView: View {
     let isMentioned: Bool
     
     var body: some View {
-        let content = message.content
-        let hashtagPattern = "#([a-zA-Z0-9_]+)"
-        let mentionPattern = "@([a-zA-Z0-9_]+)"
-        
-        let hashtagRegex = try? NSRegularExpression(pattern: hashtagPattern, options: [])
-        let mentionRegex = try? NSRegularExpression(pattern: mentionPattern, options: [])
-        
-        let hashtagMatches = hashtagRegex?.matches(in: content, options: [], range: NSRange(location: 0, length: content.count)) ?? []
-        let mentionMatches = mentionRegex?.matches(in: content, options: [], range: NSRange(location: 0, length: content.count)) ?? []
-        
-        // Combine all matches and sort by location
-        var allMatches: [(range: NSRange, type: String)] = []
-        for match in hashtagMatches {
-            allMatches.append((match.range(at: 0), "hashtag"))
-        }
-        for match in mentionMatches {
-            allMatches.append((match.range(at: 0), "mention"))
-        }
-        allMatches.sort { $0.range.location < $1.range.location }
-        
-        // Build the text as a concatenated Text view for natural wrapping
-        let segments = buildTextSegments()
-        var result = Text("")
-        
-        for segment in segments {
-            if segment.type == "hashtag" {
-                // Note: We can't have clickable links in concatenated Text, so hashtags won't be clickable
-                result = result + Text(segment.text)
-                    .font(.system(size: 14, weight: .semibold, design: .monospaced))
-                    .foregroundColor(Color.blue)
-                    .underline()
-            } else if segment.type == "mention" {
-                result = result + Text(segment.text)
-                    .font(.system(size: 14, weight: .semibold, design: .monospaced))
-                    .foregroundColor(Color.orange)
-            } else {
-                result = result + Text(segment.text)
-                    .font(.system(size: 14, design: .monospaced))
-                    .fontWeight(isMentioned ? .bold : .regular)
+        VStack(alignment: .leading, spacing: 8) {
+            // Show photo if this is a photo message
+            if message.isPhotoMessage {
+                PhotoMessageView(photoURL: message.photoURL!)
+            }
+            
+            // Show text content
+            if !message.content.isEmpty {
+                TextContentView(content: message.content, isMentioned: isMentioned)
             }
         }
-        
-        return result
-            .textSelection(.enabled)
+    }
+}
+
+// Separate view for text content to avoid ViewBuilder issues
+struct TextContentView: View {
+    let content: String
+    let isMentioned: Bool
+    
+    var body: some View {
+        let segments = buildTextSegments()
+        HStack(spacing: 0) {
+            ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+                buildTextView(for: segment)
+            }
+        }
+        .textSelection(.enabled)
+    }
+    
+    @ViewBuilder
+    private func buildTextView(for segment: (text: String, type: String)) -> some View {
+        switch segment.type {
+        case "hashtag":
+            Text(segment.text)
+                .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                .foregroundColor(Color.blue)
+                .underline()
+        case "mention":
+            Text(segment.text)
+                .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                .foregroundColor(Color.orange)
+        default:
+            Text(segment.text)
+                .font(.system(size: 14, design: .monospaced))
+                .fontWeight(isMentioned ? .bold : .regular)
+        }
     }
     
     private func buildTextSegments() -> [(text: String, type: String)] {
         var segments: [(text: String, type: String)] = []
-        let content = message.content
         var lastEnd = content.startIndex
         
         let hashtagPattern = "#([a-zA-Z0-9_]+)"
@@ -1244,6 +1245,177 @@ struct MessageContentView: View {
         }
         
         return segments
+    }
+}
+
+// Photo message view for displaying received photos
+struct PhotoMessageView: View {
+    let photoURL: String
+    @State private var image: UIImage?
+    @State private var isLoading = true
+    @State private var loadError = false
+    @State private var showingFullScreen = false
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let image = image {
+                // Photo display
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxHeight: 200)
+                    .cornerRadius(8)
+                    .onTapGesture {
+                        showingFullScreen = true
+                    }
+            } else if isLoading {
+                // Loading state
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.gray.opacity(0.2))
+                    .frame(height: 100)
+                    .overlay(
+                        VStack {
+                            ProgressView()
+                                .scaleEffect(0.8)
+                            Text("Loading photo...")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    )
+            } else if loadError {
+                // Error state
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.red.opacity(0.1))
+                    .frame(height: 80)
+                    .overlay(
+                        VStack {
+                            Image(systemName: "exclamationmark.triangle")
+                                .foregroundColor(.red)
+                            Text("Failed to load photo")
+                                .font(.caption)
+                                .foregroundColor(.red)
+                        }
+                    )
+            }
+        }
+        .onAppear {
+            loadImage()
+        }
+        .sheet(isPresented: $showingFullScreen) {
+            if let image = image {
+                FullScreenPhotoView(image: image)
+            }
+        }
+    }
+    
+    private func loadImage() {
+        guard let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            loadError = true
+            isLoading = false
+            return
+        }
+        
+        let fullPhotoURL = documentsPath.appendingPathComponent(photoURL)
+        
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let imageData = try Data(contentsOf: fullPhotoURL)
+                if let loadedImage = UIImage(data: imageData) {
+                    DispatchQueue.main.async {
+                        self.image = loadedImage
+                        self.isLoading = false
+                    }
+                } else {
+                    DispatchQueue.main.async {
+                        self.loadError = true
+                        self.isLoading = false
+                    }
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.loadError = true
+                    self.isLoading = false
+                }
+            }
+        }
+    }
+}
+
+// Full screen photo view
+struct FullScreenPhotoView: View {
+    let image: UIImage
+    @Environment(\.presentationMode) var presentationMode
+    @State private var scale: CGFloat = 1.0
+    @State private var lastScale: CGFloat = 1.0
+    @State private var offset: CGSize = .zero
+    @State private var lastOffset: CGSize = .zero
+    
+    var body: some View {
+        NavigationView {
+            GeometryReader { geometry in
+                ZStack {
+                    Color.black.ignoresSafeArea()
+                    
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .scaleEffect(scale)
+                        .offset(offset)
+                        .gesture(
+                            MagnificationGesture()
+                                .onChanged { value in
+                                    let delta = value / lastScale
+                                    lastScale = value
+                                    scale = min(max(scale * delta, 1), 4)
+                                }
+                                .onEnded { _ in
+                                    lastScale = 1.0
+                                }
+                        )
+                        .gesture(
+                            DragGesture()
+                                .onChanged { value in
+                                    let delta = CGSize(
+                                        width: value.translation.width - lastOffset.width,
+                                        height: value.translation.height - lastOffset.height
+                                    )
+                                    lastOffset = value.translation
+                                    offset = CGSize(
+                                        width: offset.width + delta.width,
+                                        height: offset.height + delta.height
+                                    )
+                                }
+                                .onEnded { _ in
+                                    lastOffset = .zero
+                                }
+                        )
+                        .onTapGesture(count: 2) {
+                            withAnimation(.easeInOut(duration: 0.3)) {
+                                if scale > 1 {
+                                    scale = 1
+                                    offset = .zero
+                                } else {
+                                    scale = 2
+                                }
+                            }
+                        }
+                }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarItems(
+                leading: Button("Close") {
+                    presentationMode.wrappedValue.dismiss()
+                }
+                .foregroundColor(.white),
+                trailing: Button("Reset") {
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        scale = 1.0
+                        offset = .zero
+                    }
+                }
+                .foregroundColor(.white)
+            )
+        }
     }
 }
 

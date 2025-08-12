@@ -3149,11 +3149,14 @@ extension ChatViewModel: BitchatDelegate {
     func didReceivePhotoTransferComplete(_ fileID: String, from peerID: String) {
         print("✅ [PHOTO] Photo transfer complete: \(fileID) from \(peerID)")
         
-        // Add a system message about the received photo
+        // Get the photo URL for the completed transfer
+        let photoURL = getPhotoStoragePath(for: fileID, fileName: "photo_\(fileID).jpg")
+        
+        // Add a photo message to the chat
         let message = BitchatMessage(
             id: UUID().uuidString,
             sender: peerID,
-            content: "📸 Received a photo",
+            content: "📸 Photo received",
             timestamp: Date(),
             isRelay: false,
             originalSender: nil,
@@ -3166,7 +3169,8 @@ extension ChatViewModel: BitchatDelegate {
             isEncrypted: false,
             deliveryStatus: nil,
             fileData: nil,
-            fileMetadata: nil
+            fileMetadata: nil,
+            photoURL: photoURL?.lastPathComponent // Store just the filename, not full path
         )
         
         DispatchQueue.main.async {
@@ -3184,8 +3188,20 @@ extension ChatViewModel: BitchatDelegate {
     
     func getPhotoStoragePath(for fileID: String, fileName: String) -> URL? {
         // Store photos in Documents directory
-        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-        return documentsPath?.appendingPathComponent("Photos").appendingPathComponent(fileName)
+        guard let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        
+        let photosDirectory = documentsPath.appendingPathComponent("Photos", isDirectory: true)
+        
+        // Create Photos directory if it doesn't exist
+        do {
+            try FileManager.default.createDirectory(at: photosDirectory, withIntermediateDirectories: true)
+        } catch {
+            print("❌ [PHOTO] Failed to create Photos directory: \(error)")
+            return nil
+        }
+        
+        return photosDirectory.appendingPathComponent(fileName)
     }
-    
 }

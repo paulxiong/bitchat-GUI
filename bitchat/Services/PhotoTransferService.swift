@@ -519,10 +519,17 @@ class PhotoTransferService: ObservableObject {
                 return
             }
             
-            // Save photo
-            if let photoURL = self.delegate?.getPhotoStoragePath(for: fileID, fileName: session.metadata.fileName) {
-                try? assembledData.write(to: photoURL)
-                print("✅ [PHOTO] Successfully saved photo: \(photoURL)")
+            // Save photo with consistent filename format
+            let fileName = "photo_\(fileID).jpg"
+            if let photoURL = self.delegate?.getPhotoStoragePath(for: fileID, fileName: fileName) {
+                do {
+                    try assembledData.write(to: photoURL)
+                    print("✅ [PHOTO] Successfully saved photo: \(photoURL)")
+                } catch {
+                    print("❌ [PHOTO] Failed to save photo: \(error)")
+                }
+            } else {
+                print("❌ [PHOTO] Failed to get photo storage path for \(fileID)")
             }
             
             // Clean up stored chunks
