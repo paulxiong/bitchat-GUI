@@ -1150,6 +1150,7 @@ struct MessageContentView: View {
         VStack(alignment: .leading, spacing: 8) {
             // Show photo if this is a photo message
             if message.isPhotoMessage {
+                let _ = print("📸 [PHOTO] MessageContentView: Creating PhotoMessageView for photoURL: \(message.photoURL ?? "nil")")
                 PhotoMessageView(photoURL: message.photoURL!)
             }
             
@@ -1309,7 +1310,10 @@ struct PhotoMessageView: View {
     }
     
     private func loadImage() {
+        print("📸 [PHOTO] PhotoMessageView: Starting to load photo: \(photoURL)")
+        
         guard let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            print("❌ [PHOTO] PhotoMessageView: Failed to get documents directory")
             loadError = true
             isLoading = false
             return
@@ -1319,27 +1323,33 @@ struct PhotoMessageView: View {
         let photosDirectory = documentsPath.appendingPathComponent("Photos", isDirectory: true)
         let fullPhotoURL = photosDirectory.appendingPathComponent(photoURL)
         
-        print("📸 [PHOTO] Attempting to load photo from: \(fullPhotoURL)")
+        print("📸 [PHOTO] PhotoMessageView: Attempting to load photo from: \(fullPhotoURL)")
+        
+        // Check if file exists
+        let fileExists = FileManager.default.fileExists(atPath: fullPhotoURL.path)
+        print("📸 [PHOTO] PhotoMessageView: File exists at path: \(fileExists)")
         
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 let imageData = try Data(contentsOf: fullPhotoURL)
+                print("📸 [PHOTO] PhotoMessageView: Successfully read \(imageData.count) bytes from file")
+                
                 if let loadedImage = UIImage(data: imageData) {
                     DispatchQueue.main.async {
-                        print("✅ [PHOTO] Successfully loaded photo: \(photoURL)")
+                        print("✅ [PHOTO] PhotoMessageView: Successfully loaded photo: \(photoURL)")
                         self.image = loadedImage
                         self.isLoading = false
                     }
                 } else {
                     DispatchQueue.main.async {
-                        print("❌ [PHOTO] Failed to create UIImage from data for: \(photoURL)")
+                        print("❌ [PHOTO] PhotoMessageView: Failed to create UIImage from data for: \(photoURL)")
                         self.loadError = true
                         self.isLoading = false
                     }
                 }
             } catch {
                 DispatchQueue.main.async {
-                    print("❌ [PHOTO] Failed to load photo from \(fullPhotoURL): \(error)")
+                    print("❌ [PHOTO] PhotoMessageView: Failed to load photo from \(fullPhotoURL): \(error)")
                     self.loadError = true
                     self.isLoading = false
                 }

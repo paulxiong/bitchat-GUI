@@ -3153,6 +3153,22 @@ extension ChatViewModel: BitchatDelegate {
         let photoURL = getPhotoStoragePath(for: fileID, fileName: "photo_\(fileID).jpg")
         print("📸 [PHOTO] Photo storage path: \(photoURL?.path ?? "nil")")
         
+        // Check if we already have a photo message for this fileID
+        let existingPhotoMessage = messages.first { message in
+            message.isPhotoMessage && message.photoURL?.contains(fileID) == true
+        }
+        
+        if existingPhotoMessage != nil {
+            print("📸 [PHOTO] Photo message already exists for fileID: \(fileID), skipping duplicate")
+            return
+        }
+        
+        // Only create message if we have a valid photo URL
+        guard let photoURL = photoURL else {
+            print("❌ [PHOTO] No valid photo URL for fileID: \(fileID), skipping message creation")
+            return
+        }
+        
         // Add a photo message to the chat
         let message = BitchatMessage(
             id: UUID().uuidString,
@@ -3171,7 +3187,7 @@ extension ChatViewModel: BitchatDelegate {
             deliveryStatus: nil,
             fileData: nil,
             fileMetadata: nil,
-            photoURL: photoURL?.lastPathComponent // Store just the filename, not full path
+            photoURL: photoURL.lastPathComponent // Store just the filename, not full path
         )
         
         print("📸 [PHOTO] Created photo message with photoURL: \(message.photoURL ?? "nil")")
