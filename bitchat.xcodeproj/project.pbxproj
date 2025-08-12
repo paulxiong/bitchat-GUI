@@ -57,6 +57,8 @@
 		E39421F52E380CF500AAA45F /* FileTransferService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E39421F32E380CF500AAA45F /* FileTransferService.swift */; };
 		E39421F72E380D4800AAA45F /* FileTransferView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E39421F62E380D4800AAA45F /* FileTransferView.swift */; };
 		E39421F82E380D4800AAA45F /* FileTransferView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E39421F62E380D4800AAA45F /* FileTransferView.swift */; };
+		E39421FB2E380D5800AAA45F /* PhotoTransferService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E39421F92E380D5800AAA45F /* PhotoTransferService.swift */; };
+		E39421FC2E380D6800AAA45F /* PhotoTransferView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E39421FA2E380D6800AAA45F /* PhotoTransferView.swift */; };
 		E65BBB6544FE0159F3C6C3A8 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 95F16C3A4A5621C74461D8D3 /* LaunchScreen.storyboard */; };
 		F00B713D5053617FB5F3F1BE /* MessagePaddingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DE9CDF66D4E52D268851048 /* MessagePaddingTests.swift */; };
 		F455F011B3B648ADA233F998 /* BinaryProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2136C3E22D02D4A8DBE7EAB /* BinaryProtocol.swift */; };
@@ -135,6 +137,8 @@
 		D69A18D27F9A565FD6041E12 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		E39421F32E380CF500AAA45F /* FileTransferService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileTransferService.swift; sourceTree = "<group>"; };
 		E39421F62E380D4800AAA45F /* FileTransferView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileTransferView.swift; sourceTree = "<group>"; };
+		E39421F92E380D5800AAA45F /* PhotoTransferService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoTransferService.swift; sourceTree = "<group>"; };
+		E39421FA2E380D6800AAA45F /* PhotoTransferView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoTransferView.swift; sourceTree = "<group>"; };
 		E6B8F7B7D55092C2540A7996 /* ChatViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatViewModel.swift; sourceTree = "<group>"; };
 		EA706D8E5097785414646A8E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		ED176FF3B274E35C2D827894 /* BatteryOptimizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryOptimizer.swift; sourceTree = "<group>"; };
@@ -215,6 +219,7 @@
 			isa = PBXGroup;
 			children = (
 				E39421F62E380D4800AAA45F /* FileTransferView.swift */,
+				E39421FA2E380D6800AAA45F /* PhotoTransferView.swift */,
 				763E0DBA9492A654FC0CDCB9 /* AppInfoView.swift */,
 				A08E03AA0C63E97C91749AEC /* ContentView.swift */,
 				9AC141774F6671FCDC347DC7 /* LinkPreviewView.swift */,
@@ -248,6 +253,7 @@
 			isa = PBXGroup;
 			children = (
 				E39421F32E380CF500AAA45F /* FileTransferService.swift */,
+				E39421F92E380D5800AAA45F /* PhotoTransferService.swift */,
 				D5C3D880FF8AE1673B20E1E3 /* BluetoothMeshService.swift */,
 				12B9C3EDF3BC73D3BC106DA4 /* DeliveryTracker.swift */,
 				6DC1563390A15C042D059CF9 /* EncryptionService.swift */,
@@ -441,6 +447,7 @@
 				AD11E46940D742AEAF547EB2 /* AppInfoView.swift in Sources */,
 				C0A80BA73EC1A372B9338E3C /* BatteryOptimizer.swift in Sources */,
 				E39421F42E380CF500AAA45F /* FileTransferService.swift in Sources */,
+				E39421FB2E380D5800AAA45F /* PhotoTransferService.swift in Sources */,
 				4B747085D07A1BCE0F5BA612 /* BinaryProtocol.swift in Sources */,
 				6E7761E21C99F28AE2F9BE5F /* BitchatApp.swift in Sources */,
 				923027D6F2F417AFA2488127 /* BitchatProtocol.swift in Sources */,
@@ -448,6 +455,7 @@
 				D450CF41F207BDE1A1AAA56E /* ChatViewModel.swift in Sources */,
 				B0CA7796B2B2AC2B33F84548 /* CompressionUtil.swift in Sources */,
 				E39421F72E380D4800AAA45F /* FileTransferView.swift in Sources */,
+				E39421FC2E380D6800AAA45F /* PhotoTransferView.swift in Sources */,
 				92D34E7A07C990C8A815B0CE /* ContentView.swift in Sources */,
 				8DCEEA289EF7C49E7CD38B08 /* DeliveryTracker.swift in Sources */,
 				739429DFDE5C5829CF70DA7D /* EncryptionService.swift in Sources */,
@@ -467,6 +475,7 @@
 				ABAF130D88561F4A646F0430 /* AppInfoView.swift in Sources */,
 				5D95F2BFBE257A1225998389 /* BatteryOptimizer.swift in Sources */,
 				E39421F52E380CF500AAA45F /* FileTransferService.swift in Sources */,
+				E39421FB2E380D5800AAA45F /* PhotoTransferService.swift in Sources */,
 				F455F011B3B648ADA233F998 /* BinaryProtocol.swift in Sources */,
 				10E68BB889356219189E38EC /* BitchatApp.swift in Sources */,
 				6DE056E1EE9850E9FBF50157 /* BitchatProtocol.swift in Sources */,
@@ -474,6 +483,7 @@
 				7576A357B278E5733E9D9F33 /* ChatViewModel.swift in Sources */,
 				7DCA0DBCB8884E3B31C7BCE3 /* CompressionUtil.swift in Sources */,
 				E39421F82E380D4800AAA45F /* FileTransferView.swift in Sources */,
+				E39421FC2E380D6800AAA45F /* PhotoTransferView.swift in Sources */,
 				1D9674FA5F998503831DC281 /* ContentView.swift in Sources */,
 				CD0AE423F03AC52BAFC16834 /* DeliveryTracker.swift in Sources */,
 				DDA1DFAB1FF7AADE52DC0F53 /* EncryptionService.swift in Sources */,

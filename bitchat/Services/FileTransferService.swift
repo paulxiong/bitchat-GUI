@@ -14,7 +14,7 @@ class FileTransferService: ObservableObject {
     static let shared = FileTransferService()
     
     // MARK: - Configuration
-    private let maxChunkSize: UInt32 = 256  // 256 bytes chunks (very small for testing)
+    private let maxChunkSize: UInt32 = 256  // 256 bytes chunks (proven to work reliably)
     private let transferTimeout: TimeInterval = 300  // 5 minutes
     private let chunkTimeout: TimeInterval = 30     // 30 seconds per chunk
     private let maxRetries = 3

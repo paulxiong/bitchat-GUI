@@ -3133,4 +3133,59 @@ extension ChatViewModel: BitchatDelegate {
         }
     }
     
+    // MARK: - Photo Transfer Delegate Methods
+    
+    func didReceivePhotoTransferStart(_ metadata: PhotoMetadata, from peerID: String) -> Bool {
+        // Always accept photo transfers for now
+        print("📸 [PHOTO] Received photo transfer start: \(metadata.fileName) (\(metadata.compressedSize) bytes) from \(peerID)")
+        return true
+    }
+    
+    func didReceivePhotoChunk(_ chunk: PhotoChunk, from peerID: String) {
+        // PhotoTransferService handles this internally
+        print("📸 [PHOTO] Received photo chunk \(chunk.chunkIndex) from \(peerID)")
+    }
+    
+    func didReceivePhotoTransferComplete(_ fileID: String, from peerID: String) {
+        print("✅ [PHOTO] Photo transfer complete: \(fileID) from \(peerID)")
+        
+        // Add a system message about the received photo
+        let message = BitchatMessage(
+            id: UUID().uuidString,
+            sender: peerID,
+            content: "📸 Received a photo",
+            timestamp: Date(),
+            isRelay: false,
+            originalSender: nil,
+            isPrivate: false,
+            recipientNickname: nil,
+            senderPeerID: peerID,
+            mentions: nil,
+            channel: currentChannel,
+            encryptedContent: nil,
+            isEncrypted: false,
+            deliveryStatus: nil,
+            fileData: nil,
+            fileMetadata: nil
+        )
+        
+        DispatchQueue.main.async {
+            self.messages.append(message)
+        }
+    }
+    
+    func didReceivePhotoTransferCancel(_ fileID: String, from peerID: String) {
+        print("❌ [PHOTO] Photo transfer cancelled: \(fileID) from \(peerID)")
+    }
+    
+    func didReceivePhotoTransferError(_ fileID: String, error: String, from peerID: String) {
+        print("❌ [PHOTO] Photo transfer error: \(error) for file \(fileID) from \(peerID)")
+    }
+    
+    func getPhotoStoragePath(for fileID: String, fileName: String) -> URL? {
+        // Store photos in Documents directory
+        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        return documentsPath?.appendingPathComponent("Photos").appendingPathComponent(fileName)
+    }
+    
 }

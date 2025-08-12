@@ -54,10 +54,11 @@ struct BinaryProtocol {
         var originalPayloadSize: UInt16? = nil
         var isCompressed = false
         
-        // Skip compression for file transfer packets to avoid blocking
+        // Skip compression for file transfer packets (0x10-0x17) and photo transfer packets (0x18-0x1F) to avoid blocking
         let isFileTransferPacket = packet.type >= 0x10 && packet.type <= 0x17
+        let isPhotoTransferPacket = packet.type >= 0x18 && packet.type <= 0x1F
         
-        if !isFileTransferPacket && CompressionUtil.shouldCompress(payload),
+        if !isFileTransferPacket && !isPhotoTransferPacket && CompressionUtil.shouldCompress(payload),
            let compressedPayload = CompressionUtil.compress(payload) {
             // Store original size for decompression (2 bytes after payload)
             originalPayloadSize = UInt16(payload.count)

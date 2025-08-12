@@ -28,6 +28,7 @@ struct ContentView: View {
     @State private var commandSuggestions: [String] = []
     @State private var showLeaveChannelAlert = false
     @State private var showFileTransfer = false
+    @State private var showPhotoTransfer = false
     
     private var backgroundColor: Color {
         colorScheme == .dark ? Color.black : Color.white
@@ -123,6 +124,9 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showFileTransfer) {
             FileTransferView()
+        }
+        .sheet(isPresented: $showPhotoTransfer) {
+            PhotoTransferView()
         }
         .alert("Set Channel Password", isPresented: $showPasswordInput) {
             SecureField("Password", text: $passwordInput)
@@ -1094,6 +1098,29 @@ struct ContentView: View {
                             .foregroundColor(textColor)
                         
                         Text("Send Files")
+                            .font(.system(size: 14, design: .monospaced))
+                            .foregroundColor(textColor)
+                        
+                        Spacer()
+                    }
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                
+                Button(action: {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                        showSidebar = false
+                        sidebarDragOffset = 0
+                    }
+                    showPhotoTransfer = true
+                }) {
+                    HStack {
+                        Image(systemName: "photo.badge.plus")
+                            .font(.system(size: 12))
+                            .foregroundColor(textColor)
+                        
+                        Text("Send Photos")
                             .font(.system(size: 14, design: .monospaced))
                             .foregroundColor(textColor)
                         

@@ -267,6 +267,10 @@ class BluetoothMeshService: NSObject {
         FileTransferService.shared.bluetoothService = self
         FileTransferService.shared.delegate = self.delegate
         
+        // Initialize PhotoTransferService
+        PhotoTransferService.shared.bluetoothService = self
+        PhotoTransferService.shared.delegate = self.delegate
+        
         centralManager = CBCentralManager(delegate: self, queue: nil)
         peripheralManager = CBPeripheralManager(delegate: self, queue: nil)
         
@@ -2107,6 +2111,37 @@ class BluetoothMeshService: NSObject {
         case .fileTransferError:
             handleFileTransferError(packet, from: peerID)
             
+        // Photo Transfer Protocol handling
+        case .photoTransferStart:
+            print("📸 [PHOTO] Received photo transfer start packet from \(peerID)")
+            handlePhotoTransferStart(packet, from: peerID)
+            
+        case .photoTransferData:
+            print("📸 [PHOTO] Routing photo transfer data packet from \(peerID)")
+            handlePhotoTransferData(packet, from: peerID)
+            
+        case .photoTransferAck:
+            handlePhotoTransferAck(packet, from: peerID)
+            
+        case .photoTransferResume:
+            handlePhotoTransferResume(packet, from: peerID)
+            
+        case .photoTransferComplete:
+            handlePhotoTransferComplete(packet, from: peerID)
+            
+        case .photoTransferCancel:
+            handlePhotoTransferCancel(packet, from: peerID)
+            
+        case .photoTransferProgress:
+            handlePhotoTransferProgress(packet, from: peerID)
+            
+        case .photoTransferError:
+            handlePhotoTransferError(packet, from: peerID)
+            
+        case .photoTransferRetry:
+            print("📸 [PHOTO] Received photo transfer retry packet from \(peerID)")
+            handlePhotoTransferRetry(packet, from: peerID)
+            
         default:
             break
         }
@@ -3122,5 +3157,175 @@ extension BluetoothMeshService: CBPeripheralManagerDelegate {
         
         // Prefix with dummy marker (will be encrypted)
         return coverTrafficPrefix + (templates.randomElement() ?? "ok")
+    }
+    
+    // MARK: - Photo Transfer Handlers
+    
+    private func handlePhotoTransferStart(_ packet: BitchatPacket, from peerID: String) {
+        print("📸 [PHOTO] Received photo transfer start packet from \(peerID), payload size: \(packet.payload.count) bytes")
+        
+        guard let metadata = try? JSONDecoder().decode(PhotoMetadata.self, from: packet.payload) else {
+            print("❌ [PHOTO] Failed to decode photo transfer start from \(peerID)")
+            print("❌ [PHOTO] Payload data: \(packet.payload)")
+            return
+        }
+        
+        print("📸 [PHOTO] Successfully decoded photo transfer start from \(peerID)")
+        print("📸 [PHOTO] Photo metadata: \(metadata.fileName) (ID: \(metadata.fileID), \(metadata.compressedSize) bytes)")
+        
+        // Ask delegate if we should accept this photo
+        if let shouldAccept = delegate?.didReceivePhotoTransferStart(metadata, from: peerID), shouldAccept {
+            print("📸 [PHOTO] Accepted photo transfer: \(metadata.fileName) (\(metadata.compressedSize) bytes)")
+            
+            // Initialize photo transfer service
+            PhotoTransferService.shared.bluetoothService = self
+            PhotoTransferService.shared.delegate = self.delegate
+            
+            // Notify PhotoTransferService about the metadata
+            PhotoTransferService.shared.handlePhotoTransferStart(metadata, from: peerID)
+        } else {
+            print("📸 [PHOTO] Rejected photo transfer: \(metadata.fileName)")
+        }
+        
+        // Relay if TTL > 0
+        if packet.ttl > 0 {
+            var relayPacket = packet
+            relayPacket.ttl -= 1
+            broadcastPacket(relayPacket)
+        }
+    }
+    
+    private func handlePhotoTransferData(_ packet: BitchatPacket, from peerID: String) {
+        print("📸 [PHOTO] Received photo chunk packet from \(peerID)")
+        
+        if let chunk = try? JSONDecoder().decode(PhotoChunk.self, from: packet.payload) {
+            print("📸 [PHOTO] Successfully decoded chunk \(chunk.chunkIndex) for photo \(chunk.fileID)")
+            PhotoTransferService.shared.handlePhotoChunk(chunk, from: peerID)
+        } else {
+            print("❌ [PHOTO] Failed to decode photo chunk from \(peerID)")
+        }
+        
+        // Relay if TTL > 0
+        if packet.ttl > 0 {
+            var relayPacket = packet
+            relayPacket.ttl -= 1
+            broadcastPacket(relayPacket)
+        }
+    }
+    
+    private func handlePhotoTransferAck(_ packet: BitchatPacket, from peerID: String) {
+        guard let ack = try? JSONDecoder().decode(PhotoTransferAck.self, from: packet.payload) else {
+            print("❌ [PHOTO] Failed to decode photo transfer ACK from \(peerID)")
+            return
+        }
+        
+        print("📸 [PHOTO] Received ACK for chunk \(ack.chunkIndex) of photo \(ack.fileID)")
+        
+        // Relay if TTL > 0
+        if packet.ttl > 0 {
+            var relayPacket = packet
+            relayPacket.ttl -= 1
+            broadcastPacket(relayPacket)
+        }
+    }
+    
+    private func handlePhotoTransferResume(_ packet: BitchatPacket, from peerID: String) {
+        guard let resume = try? JSONDecoder().decode(PhotoTransferResume.self, from: packet.payload) else {
+            print("❌ [PHOTO] Failed to decode photo transfer resume from \(peerID)")
+            return
+        }
+        
+        print("📸 [PHOTO] Received resume request for photo \(resume.fileID)")
+        
+        // Relay if TTL > 0
+        if packet.ttl > 0 {
+            var relayPacket = packet
+            relayPacket.ttl -= 1
+            broadcastPacket(relayPacket)
+        }
+    }
+    
+    private func handlePhotoTransferComplete(_ packet: BitchatPacket, from peerID: String) {
+        guard let complete = try? JSONDecoder().decode(PhotoTransferComplete.self, from: packet.payload) else {
+            print("❌ [PHOTO] Failed to decode photo transfer complete from \(peerID)")
+            return
+        }
+        
+        print("📸 [PHOTO] Received photo transfer complete for \(complete.fileID)")
+        delegate?.didReceivePhotoTransferComplete(complete.fileID, from: peerID)
+        
+        // Relay if TTL > 0
+        if packet.ttl > 0 {
+            var relayPacket = packet
+            relayPacket.ttl -= 1
+            broadcastPacket(relayPacket)
+        }
+    }
+    
+    private func handlePhotoTransferCancel(_ packet: BitchatPacket, from peerID: String) {
+        guard let cancel = try? JSONDecoder().decode(PhotoTransferCancel.self, from: packet.payload) else {
+            print("❌ [PHOTO] Failed to decode photo transfer cancel from \(peerID)")
+            return
+        }
+        
+        print("📸 [PHOTO] Received photo transfer cancel for \(cancel.fileID)")
+        delegate?.didReceivePhotoTransferCancel(cancel.fileID, from: peerID)
+        
+        // Relay if TTL > 0
+        if packet.ttl > 0 {
+            var relayPacket = packet
+            relayPacket.ttl -= 1
+            broadcastPacket(relayPacket)
+        }
+    }
+    
+    private func handlePhotoTransferProgress(_ packet: BitchatPacket, from peerID: String) {
+        guard let progress = try? JSONDecoder().decode(PhotoTransferProgress.self, from: packet.payload) else {
+            print("❌ [PHOTO] Failed to decode photo transfer progress from \(peerID)")
+            return
+        }
+        
+        print("📸 [PHOTO] Received photo transfer progress: \(Int(progress.progress * 100))%")
+        
+        // Relay if TTL > 0
+        if packet.ttl > 0 {
+            var relayPacket = packet
+            relayPacket.ttl -= 1
+            broadcastPacket(relayPacket)
+        }
+    }
+    
+    private func handlePhotoTransferError(_ packet: BitchatPacket, from peerID: String) {
+        guard let error = try? JSONDecoder().decode(PhotoTransferError.self, from: packet.payload) else {
+            print("❌ [PHOTO] Failed to decode photo transfer error from \(peerID)")
+            return
+        }
+        
+        print("📸 [PHOTO] Received photo transfer error: \(error.errorMessage)")
+        delegate?.didReceivePhotoTransferError(error.fileID, error: error.errorMessage, from: peerID)
+        
+        // Relay if TTL > 0
+        if packet.ttl > 0 {
+            var relayPacket = packet
+            relayPacket.ttl -= 1
+            broadcastPacket(relayPacket)
+        }
+    }
+    
+    private func handlePhotoTransferRetry(_ packet: BitchatPacket, from peerID: String) {
+        guard let retryRequest = try? JSONDecoder().decode(PhotoRetryRequest.self, from: packet.payload) else {
+            print("❌ [PHOTO] Failed to decode photo transfer retry request from \(peerID)")
+            return
+        }
+        
+        print("📸 [PHOTO] Received photo transfer retry request for \(retryRequest.fileID): \(retryRequest.missingChunks)")
+        PhotoTransferService.shared.handlePhotoTransferRetry(retryRequest, from: peerID)
+        
+        // Relay if TTL > 0
+        if packet.ttl > 0 {
+            var relayPacket = packet
+            relayPacket.ttl -= 1
+            broadcastPacket(relayPacket)
+        }
     }
 }

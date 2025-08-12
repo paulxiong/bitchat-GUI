@@ -87,6 +87,17 @@ enum MessageType: UInt8 {
     case fileTransferCancel = 0x15   // Cancel transfer
     case fileTransferProgress = 0x16 // Progress update
     case fileTransferError = 0x17    // Error during transfer
+    
+    // Photo Transfer Protocol (0x18-0x1F)
+    case photoTransferStart = 0x18    // Photo transfer start
+    case photoTransferData = 0x19     // Photo data chunks
+    case photoTransferAck = 0x1A      // Photo chunk acknowledgment
+    case photoTransferResume = 0x1B   // Photo transfer resume request
+    case photoTransferComplete = 0x1C // Photo transfer complete
+    case photoTransferCancel = 0x1D   // Photo transfer cancel
+    case photoTransferProgress = 0x1E // Photo transfer progress
+    case photoTransferError = 0x1F    // Photo transfer error
+    case photoTransferRetry = 0x20    // Photo transfer retry request
 }
 
 // Special recipient ID for broadcast messages
@@ -395,6 +406,124 @@ struct FileTransferProgress: Codable, Equatable {
     }
 }
 
+// MARK: - Photo Transfer Structures
+
+struct PhotoMetadata: Codable, Equatable {
+    let fileID: String
+    let fileName: String
+    let fileSize: UInt64
+    let checksum: Data
+    let senderID: String
+    let totalChunks: UInt32
+    let chunkSize: UInt32
+    let originalSize: UInt64
+    let compressedSize: UInt64
+    let compressionRatio: Double
+}
+
+struct PhotoTransferSession: Codable, Equatable {
+    let metadata: PhotoMetadata
+    var receivedChunks: Set<UInt32>
+    var status: TransferStatus
+    var progress: Double
+    var lastActivity: Date
+    var lastRetryRequest: Date?
+    var errorMessage: String?
+    
+    var isComplete: Bool {
+        return receivedChunks.count == metadata.totalChunks
+    }
+    
+    var progressPercentage: Double {
+        return Double(receivedChunks.count) / Double(metadata.totalChunks)
+    }
+}
+
+struct PhotoChunk: Codable, Equatable {
+    let fileID: String
+    let chunkIndex: UInt32
+    let data: Data
+    let isLastChunk: Bool
+    
+    init(fileID: String, chunkIndex: UInt32, data: Data, isLastChunk: Bool = false) {
+        self.fileID = fileID
+        self.chunkIndex = chunkIndex
+        self.data = data
+        self.isLastChunk = isLastChunk
+    }
+}
+
+struct PhotoTransferAck: Codable, Equatable {
+    let fileID: String
+    let chunkIndex: UInt32
+    let success: Bool
+    let errorMessage: String?
+    
+    init(fileID: String, chunkIndex: UInt32, success: Bool, errorMessage: String? = nil) {
+        self.fileID = fileID
+        self.chunkIndex = chunkIndex
+        self.success = success
+        self.errorMessage = errorMessage
+    }
+}
+
+struct PhotoTransferResume: Codable, Equatable {
+    let fileID: String
+    let missingChunks: [UInt32]
+    let lastReceivedChunk: UInt32?
+    
+    init(fileID: String, missingChunks: [UInt32], lastReceivedChunk: UInt32? = nil) {
+        self.fileID = fileID
+        self.missingChunks = missingChunks
+        self.lastReceivedChunk = lastReceivedChunk
+    }
+}
+
+struct PhotoTransferComplete: Codable, Equatable {
+    let fileID: String
+    
+    init(fileID: String) {
+        self.fileID = fileID
+    }
+}
+
+struct PhotoTransferCancel: Codable, Equatable {
+    let fileID: String
+    
+    init(fileID: String) {
+        self.fileID = fileID
+    }
+}
+
+struct PhotoTransferProgress: Codable, Equatable {
+    let fileID: String
+    let progress: Double
+    let bytesTransferred: UInt64
+    let totalBytes: UInt64
+    let chunksReceived: UInt32
+    let totalChunks: UInt32
+}
+
+struct PhotoRetryRequest: Codable, Equatable {
+    let fileID: String
+    let missingChunks: [UInt32]
+    
+    init(fileID: String, missingChunks: [UInt32]) {
+        self.fileID = fileID
+        self.missingChunks = missingChunks
+    }
+}
+
+struct PhotoTransferError: Codable, Equatable {
+    let fileID: String
+    let errorMessage: String
+    
+    init(fileID: String, errorMessage: String) {
+        self.fileID = fileID
+        self.errorMessage = errorMessage
+    }
+}
+
 protocol BitchatDelegate: AnyObject {
     func didReceiveMessage(_ message: BitchatMessage)
     func didConnectToPeer(_ peerID: String)
@@ -419,6 +548,14 @@ protocol BitchatDelegate: AnyObject {
     func didReceiveFileTransferComplete(_ fileID: String, from peerID: String)
     func didReceiveFileTransferCancel(_ fileID: String, from peerID: String)
     func didReceiveFileTransferError(_ fileID: String, error: String, from peerID: String)
+    
+    // Photo Transfer Delegate Methods
+    func didReceivePhotoTransferStart(_ metadata: PhotoMetadata, from peerID: String) -> Bool
+    func didReceivePhotoChunk(_ chunk: PhotoChunk, from peerID: String)
+    func didReceivePhotoTransferComplete(_ fileID: String, from peerID: String)
+    func didReceivePhotoTransferCancel(_ fileID: String, from peerID: String)
+    func didReceivePhotoTransferError(_ fileID: String, error: String, from peerID: String)
+    func getPhotoStoragePath(for fileID: String, fileName: String) -> URL?
     func didUpdateFileTransferProgress(_ progress: FileTransferProgress, from peerID: String)
     
     // File transfer management
