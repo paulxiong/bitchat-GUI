@@ -1315,24 +1315,31 @@ struct PhotoMessageView: View {
             return
         }
         
-        let fullPhotoURL = documentsPath.appendingPathComponent(photoURL)
+        // photoURL contains just the filename, so we need to construct the full path
+        let photosDirectory = documentsPath.appendingPathComponent("Photos", isDirectory: true)
+        let fullPhotoURL = photosDirectory.appendingPathComponent(photoURL)
+        
+        print("📸 [PHOTO] Attempting to load photo from: \(fullPhotoURL)")
         
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 let imageData = try Data(contentsOf: fullPhotoURL)
                 if let loadedImage = UIImage(data: imageData) {
                     DispatchQueue.main.async {
+                        print("✅ [PHOTO] Successfully loaded photo: \(photoURL)")
                         self.image = loadedImage
                         self.isLoading = false
                     }
                 } else {
                     DispatchQueue.main.async {
+                        print("❌ [PHOTO] Failed to create UIImage from data for: \(photoURL)")
                         self.loadError = true
                         self.isLoading = false
                     }
                 }
             } catch {
                 DispatchQueue.main.async {
+                    print("❌ [PHOTO] Failed to load photo from \(fullPhotoURL): \(error)")
                     self.loadError = true
                     self.isLoading = false
                 }

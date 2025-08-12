@@ -3151,6 +3151,7 @@ extension ChatViewModel: BitchatDelegate {
         
         // Get the photo URL for the completed transfer
         let photoURL = getPhotoStoragePath(for: fileID, fileName: "photo_\(fileID).jpg")
+        print("📸 [PHOTO] Photo storage path: \(photoURL?.path ?? "nil")")
         
         // Add a photo message to the chat
         let message = BitchatMessage(
@@ -3173,8 +3174,12 @@ extension ChatViewModel: BitchatDelegate {
             photoURL: photoURL?.lastPathComponent // Store just the filename, not full path
         )
         
+        print("📸 [PHOTO] Created photo message with photoURL: \(message.photoURL ?? "nil")")
+        print("📸 [PHOTO] Message isPhotoMessage: \(message.isPhotoMessage)")
+        
         DispatchQueue.main.async {
             self.messages.append(message)
+            print("📸 [PHOTO] Added photo message to chat. Total messages: \(self.messages.count)")
         }
     }
     

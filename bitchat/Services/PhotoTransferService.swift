@@ -490,10 +490,7 @@ class PhotoTransferService: ObservableObject {
         // Clean up
         cleanupTransfer(fileID: fileID)
         
-        // Notify delegate
-        DispatchQueue.main.async { [weak self] in
-            self?.delegate?.didReceivePhotoTransferComplete(fileID, from: session.metadata.senderID)
-        }
+        // Note: Delegate notification is now handled in assemblePhoto after successful save
     }
     
     private func assemblePhoto(fileID: String, session: PhotoTransferSession) {
@@ -525,15 +522,20 @@ class PhotoTransferService: ObservableObject {
                 do {
                     try assembledData.write(to: photoURL)
                     print("✅ [PHOTO] Successfully saved photo: \(photoURL)")
+                    
+                    // Clean up stored chunks
+                    self.cleanupStoredPhotoChunks(fileID: fileID)
+                    
+                    // Notify delegate on main thread after successful save
+                    DispatchQueue.main.async {
+                        self.delegate?.didReceivePhotoTransferComplete(fileID, from: session.metadata.senderID)
+                    }
                 } catch {
                     print("❌ [PHOTO] Failed to save photo: \(error)")
                 }
             } else {
                 print("❌ [PHOTO] Failed to get photo storage path for \(fileID)")
             }
-            
-            // Clean up stored chunks
-            self.cleanupStoredPhotoChunks(fileID: fileID)
         }
     }
     
