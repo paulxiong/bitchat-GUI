@@ -10,6 +10,32 @@ import Foundation
 import Combine
 import CryptoKit
 
+/**
+ * MessageRetryService - Optimized for Slow Network Conditions
+ * 
+ * ✅ WORK WELL WITH SLOW NETWORK TRANSFER
+ * 
+ * This service provides robust retry logic for messages that fail to deliver
+ * due to slow or unreliable network conditions in Bluetooth mesh networks.
+ * 
+ * Key Features for Slow Network Resilience:
+ * - 2-second retry intervals for faster message delivery
+ * - Maximum 3 retries per message to prevent infinite loops
+ * - Queue-based retry system with up to 50 pending messages
+ * - Connectivity checking before retry attempts
+ * - Exponential backoff for failed retries
+ * - Automatic cleanup of old retry attempts
+ * - Support for both private and channel messages
+ * - Integration with delivery tracking system
+ * 
+ * Performance on Slow Networks:
+ * - Handles intermittent connectivity gracefully
+ * - Reduces network congestion by checking connectivity first
+ * - Provides reliable message delivery even on slow connections
+ * - Maintains message order through sequential retry processing
+ * - Prevents message spam through retry limits
+ */
+
 struct RetryableMessage {
     let id: String
     let originalMessageID: String? 

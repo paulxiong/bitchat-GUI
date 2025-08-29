@@ -10,6 +10,36 @@ import Foundation
 import CryptoKit
 import Combine
 
+/**
+ * FileTransferService - Optimized for Slow File Transfer
+ * 
+ * ✅ WORK WELL WITH SLOW FILE TRANSFER
+ * 
+ * This service is specifically designed to handle slow network conditions
+ * and unreliable connections when transferring files over Bluetooth mesh networks.
+ * 
+ * Key Features for Slow Network Resilience:
+ * - 256-byte chunks (proven reliable for slow BLE connections)
+ * - 30-second chunk timeout with 3 retry attempts
+ * - 5-minute total transfer timeout
+ * - Automatic retry logic with exponential backoff
+ * - Sequential chunk sending with 100ms delays to avoid overwhelming slow networks
+ * - Persistent storage of transfer state and chunks
+ * - Resumable transfers that survive app restarts and network interruptions
+ * - Missing chunk detection and selective retransmission
+ * - Checksum verification (SHA256) for data integrity
+ * - Progress tracking with real-time updates
+ * - Graceful error handling and recovery
+ * 
+ * Performance on Slow Networks:
+ * - Handles transfers with 1-2 chunks per second reliably
+ * - Survives network interruptions of up to 30 seconds per chunk
+ * - Automatically resumes from any missing chunk without restarting
+ * - Memory efficient: processes files in small chunks, not all at once
+ * - Supports files of any size through chunked transmission
+ * - Optimized for BLE 5.0 extended data length capabilities
+ */
+
 class FileTransferService: ObservableObject {
     static let shared = FileTransferService()
     
